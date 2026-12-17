@@ -1,6 +1,12 @@
 (function () {
     "use strict";
 
+    /**
+     * Converte uma string codificada em Base64 URL para um ArrayBuffer.
+     *
+     * @param {string} base64url texto codificado no formato Base64 URL.
+     * @returns {ArrayBuffer} buffer binário decodificado.
+     */
     function base64UrlToBuffer(base64url) {
         var padding = "=".repeat((4 - (base64url.length % 4)) % 4);
         var base64 = (base64url + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -12,6 +18,12 @@
         return arr.buffer;
     }
 
+    /**
+     * Converte um ArrayBuffer em uma string codificada no formato Base64 URL sem preenchimento.
+     *
+     * @param {ArrayBuffer} buffer buffer binário a ser codificado.
+     * @returns {string} representação em Base64 URL.
+     */
     function bufferToBase64Url(buffer) {
         var bytes = new Uint8Array(buffer);
         var str = "";
@@ -21,6 +33,11 @@
         return window.btoa(str).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     }
 
+    /**
+     * Atualiza a mensagem de status exibida ao usuário na interface WebAuthn.
+     *
+     * @param {string} msg texto informativo ou de erro a ser exibido.
+     */
     function setStatus(msg) {
         var el = document.getElementById("gwa-status");
         if (el) {
@@ -28,6 +45,12 @@
         }
     }
 
+    /**
+     * Decodifica os campos binários (challenge, user.id e excludeCredentials) das opções de criação WebAuthn.
+     *
+     * @param {Object} opts objeto de opções retornado pelo servidor para registro de credencial.
+     * @returns {Object} objeto formatado para {@code navigator.credentials.create()}.
+     */
     function decodeCreationOptions(opts) {
         var publicKey = opts.publicKey || opts;
         publicKey.challenge = base64UrlToBuffer(publicKey.challenge);
@@ -42,6 +65,12 @@
         return { publicKey: publicKey };
     }
 
+    /**
+     * Decodifica os campos binários (challenge e allowCredentials) das opções de autenticação WebAuthn.
+     *
+     * @param {Object} opts objeto de opções retornado pelo servidor para asserção.
+     * @returns {Object} objeto formatado para {@code navigator.credentials.get()}.
+     */
     function decodeRequestOptions(opts) {
         var publicKey = opts.publicKey || opts;
         publicKey.challenge = base64UrlToBuffer(publicKey.challenge);
@@ -53,6 +82,12 @@
         return { publicKey: publicKey };
     }
 
+    /**
+     * Serializa a resposta de registro ({@link PublicKeyCredential}) retornada pelo navegador em JSON.
+     *
+     * @param {PublicKeyCredential} cred credencial criada pelo autenticador.
+     * @returns {string} string JSON contendo os dados de atestação codificados em Base64 URL.
+     */
     function serializeRegistration(cred) {
         return JSON.stringify({
             id: cred.id,
@@ -67,6 +102,12 @@
         });
     }
 
+    /**
+     * Serializa a resposta de asserção ({@link PublicKeyCredential}) retornada pelo navegador em JSON.
+     *
+     * @param {PublicKeyCredential} cred asserção gerada pelo autenticador.
+     * @returns {string} string JSON contendo assinatura, authenticatorData, clientDataJSON e userHandle.
+     */
     function serializeAssertion(cred) {
         return JSON.stringify({
             id: cred.id,
@@ -99,6 +140,11 @@
             return;
         }
 
+        /**
+         * Executa a cerimônia WebAuthn (registro ou autenticação) no navegador e envia o resultado no formulário.
+         *
+         * @returns {Promise<void>} promessa concluída após a execução da cerimônia ou tratamento de erro.
+         */
         async function runCeremony() {
             triggerBtn.disabled = true;
             try {

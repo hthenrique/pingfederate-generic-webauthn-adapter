@@ -24,6 +24,9 @@ import static org.mockito.Mockito.mock;
 
 class GenericWebAuthnInteroperabilityTest {
 
+    /**
+     * Verifica se a normalização de nomes de usuário funciona corretamente em todas as estratégias configuradas.
+     */
     @Test
     void normalizesUsernamesAcrossAllStrategies() {
         GenericWebAuthnConfig stripDomain = GenericWebAuthnConfig.builder()
@@ -42,6 +45,9 @@ class GenericWebAuthnInteroperabilityTest {
         assertEquals("jdoe", bothLower.normalizeUsername("CORP\\JDoe@example.com"));
     }
 
+    /**
+     * Verifica se o adaptador extrai corretamente o nome de usuário encadeado de diferentes contratos de adaptadores anteriores.
+     */
     @Test
     void extractsChainedUsernameFromAnyUpstreamAdapterContract() {
         List<String> keys = List.of("customId", "mail", "sAMAccountName", "SAML_SUBJECT");
@@ -67,6 +73,11 @@ class GenericWebAuthnInteroperabilityTest {
         ));
     }
 
+    /**
+     * Verifica se o modo {@code MFA_REQUIRED} falha de forma segura (fail-closed) quando não há usuário encadeado.
+     *
+     * @throws Exception se ocorrer erro inesperado na invocação do adaptador.
+     */
     @Test
     void mfaRequiredFailsClosedWithoutChainedUser() throws Exception {
         GenericWebAuthnConfig cfg = GenericWebAuthnConfig.builder()
@@ -85,6 +96,11 @@ class GenericWebAuthnInteroperabilityTest {
         assertNotNull(resp.getErrorMessage());
     }
 
+    /**
+     * Verifica o ciclo completo (salvar, buscar, atualizar contador e remover) no repositório em memória.
+     *
+     * @throws Exception se ocorrer erro ao decodificar identificadores Base64 URL.
+     */
     @Test
     void inMemoryStoreSupportsFullCredentialLifecycle() throws Exception {
         InMemoryWebAuthnCredentialStore store = new InMemoryWebAuthnCredentialStore();

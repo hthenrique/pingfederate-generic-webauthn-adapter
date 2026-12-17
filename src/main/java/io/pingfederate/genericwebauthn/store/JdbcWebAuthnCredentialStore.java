@@ -34,6 +34,12 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
 
     @FunctionalInterface
     public interface ConnectionSupplier {
+        /**
+         * Obtém uma conexão JDBC pronta para uso.
+         *
+         * @return instância de {@link Connection}.
+         * @throws Exception caso ocorra erro ao abrir ou obter a conexão.
+         */
         Connection getConnection() throws Exception;
     }
 
@@ -42,16 +48,33 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
     private final String tableName;
     private volatile boolean schemaInitialized;
 
+    /**
+     * Inicializa o repositório JDBC utilizando o {@link DataSourceAccessor} padrão do PingFederate.
+     *
+     * @param config configuração do adaptador contendo o ID do datastore JDBC e o nome da tabela.
+     */
     public JdbcWebAuthnCredentialStore(GenericWebAuthnConfig config) {
         this(config, () -> new DataSourceAccessor().getConnection(config.getJdbcDatastoreId()));
     }
 
+    /**
+     * Inicializa o repositório JDBC com um fornecedor de conexões customizado (útil para testes).
+     *
+     * @param config             configuração do adaptador WebAuthn.
+     * @param connectionSupplier função responsável por fornecer conexões JDBC.
+     */
     public JdbcWebAuthnCredentialStore(GenericWebAuthnConfig config, ConnectionSupplier connectionSupplier) {
         this.config = config;
         this.connectionSupplier = connectionSupplier;
         this.tableName = config.getJdbcTableName();
     }
 
+    /**
+     * Abre uma conexão JDBC e garante a criação da tabela caso a opção automática esteja habilitada.
+     *
+     * @return conexão JDBC aberta.
+     * @throws Exception se falhar ao obter a conexão ou inicializar o esquema.
+     */
     private Connection openConnection() throws Exception {
         Connection conn = connectionSupplier.getConnection();
         if (config.isJdbcAutoCreateTable() && !schemaInitialized) {
@@ -61,6 +84,12 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return conn;
     }
 
+    /**
+     * Cria a tabela de credenciais WebAuthn no banco de dados caso ela ainda não exista.
+     *
+     * @param conn conexão JDBC ativa utilizada para executar o comando DDL.
+     * @throws SQLException se ocorrer erro na execução da instrução SQL.
+     */
     private synchronized void ensureTableExists(Connection conn) throws SQLException {
         String ddl = "CREATE TABLE IF NOT EXISTS " + tableName + " ("
                 + "credential_id VARCHAR(512) PRIMARY KEY, "
@@ -77,6 +106,13 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Consulta no banco JDBC todas as credenciais registradas para o usuário informado.
+     *
+     * @param username nome de usuário normalizado.
+     * @return lista de credenciais encontradas para o usuário.
+     * @throws IllegalStateException se ocorrer erro de leitura no banco de dados.
+     */
     @Override
     public List<StoredWebAuthnCredential> findByUsername(String username) {
         if (username == null || username.isBlank()) {
@@ -100,6 +136,12 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Persiste uma credencial WebAuthn no banco JDBC, substituindo qualquer registro anterior com o mesmo ID.
+     *
+     * @param credential credencial {@link StoredWebAuthnCredential} a ser salva.
+     * @throws IllegalStateException se ocorrer erro de escrita no banco de dados.
+     */
     @Override
     public void saveCredential(StoredWebAuthnCredential credential) {
         String deleteSql = "DELETE FROM " + tableName + " WHERE credential_id = ?";
@@ -128,6 +170,15 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Atualiza o contador de assinaturas e o timestamp de último uso da credencial na tabela JDBC.
+     *
+     * @param username              nome de usuário proprietário da credencial.
+     * @param credentialIdBase64Url identificador da credencial em Base64 URL.
+     * @param newCount              novo valor do contador de assinaturas.
+     * @param usedAt                instante da utilização (usa o instante atual se nulo).
+     * @throws IllegalStateException se ocorrer erro ao atualizar o registro no banco.
+     */
     @Override
     public void updateSignatureCount(String username, String credentialIdBase64Url, long newCount, Instant usedAt) {
         String sql = "UPDATE " + tableName + " SET signature_count = ?, last_used_at_epoch = ? WHERE credential_id = ? AND username = ?";
@@ -144,6 +195,13 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Exclui todas as credenciais associadas ao usuário informado na tabela JDBC.
+     *
+     * @param username nome de usuário cujas credenciais serão excluídas.
+     * @return quantidade de linhas removidas.
+     * @throws IllegalStateException se ocorrer erro durante a exclusão no banco.
+     */
     @Override
     public int deleteCredentialsByUsername(String username) {
         if (username == null || username.isBlank()) {
@@ -160,6 +218,12 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Retorna o conjunto de descritores de credenciais públicas associadas ao usuário no banco JDBC.
+     *
+     * @param username nome de usuário normalizado.
+     * @return conjunto de {@link PublicKeyCredentialDescriptor} do usuário.
+     */
     @Override
     public Set<PublicKeyCredentialDescriptor> getCredentialIdsForUsername(String username) {
         Set<PublicKeyCredentialDescriptor> set = new LinkedHashSet<>();
@@ -176,6 +240,12 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return set;
     }
 
+    /**
+     * Obtém o user handle do usuário a partir da primeira credencial registrada no banco JDBC.
+     *
+     * @param username nome de usuário normalizado.
+     * @return {@link Optional} com o {@link ByteArray} do user handle, ou vazio se não encontrado.
+     */
     @Override
     public Optional<ByteArray> getUserHandleForUsername(String username) {
         return findByUsername(username).stream()
@@ -189,6 +259,12 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
                 });
     }
 
+    /**
+     * Busca no banco JDBC o nome de usuário correspondente ao user handle informado.
+     *
+     * @param userHandle identificador opaco do usuário em bytes.
+     * @return {@link Optional} com o nome de usuário encontrado, ou vazio se não houver correspondência.
+     */
     @Override
     public Optional<String> getUsernameForUserHandle(ByteArray userHandle) {
         if (userHandle == null) {
@@ -210,6 +286,13 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Busca uma credencial registrada no banco JDBC pelo ID da credencial e, opcionalmente, pelo user handle.
+     *
+     * @param credentialId identificador da credencial em bytes.
+     * @param userHandle   identificador opaco do usuário em bytes (pode ser nulo).
+     * @return {@link Optional} contendo a {@link RegisteredCredential} encontrada, ou vazio caso contrário.
+     */
     @Override
     public Optional<RegisteredCredential> lookup(ByteArray credentialId, ByteArray userHandle) {
         if (credentialId == null) {
@@ -236,6 +319,12 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Busca no banco JDBC todas as credenciais registradas que correspondem ao ID da credencial informado.
+     *
+     * @param credentialId identificador da credencial em bytes.
+     * @return conjunto de {@link RegisteredCredential} correspondentes.
+     */
     @Override
     public Set<RegisteredCredential> lookupAll(ByteArray credentialId) {
         if (credentialId == null) {
@@ -257,6 +346,13 @@ public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return matches;
     }
 
+    /**
+     * Converte a linha atual de um {@link ResultSet} JDBC em um objeto {@link StoredWebAuthnCredential}.
+     *
+     * @param rs cursor {@link ResultSet} posicionado em uma linha válida.
+     * @return instância de {@link StoredWebAuthnCredential} preenchida com os dados da linha.
+     * @throws SQLException se ocorrer erro ao ler alguma coluna do {@link ResultSet}.
+     */
     private static StoredWebAuthnCredential mapRow(ResultSet rs) throws SQLException {
         return new StoredWebAuthnCredential(
                 rs.getString("username"),

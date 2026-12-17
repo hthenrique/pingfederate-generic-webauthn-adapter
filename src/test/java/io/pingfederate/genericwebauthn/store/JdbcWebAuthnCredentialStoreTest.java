@@ -14,6 +14,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class JdbcWebAuthnCredentialStoreTest {
 
+    /**
+     * Verifica se o repositório JDBC cria a tabela automaticamente e executa todo o ciclo CRUD de credenciais em banco H2.
+     *
+     * @throws Exception se ocorrer erro de conexão ou execução SQL no banco em memória.
+     */
     @Test
     void jdbcStoreAutoCreatesTableAndPersistsCredentials() throws Exception {
         String jdbcUrl = "jdbc:h2:mem:gwa_test_" + System.nanoTime() + ";DB_CLOSE_DELAY=-1";

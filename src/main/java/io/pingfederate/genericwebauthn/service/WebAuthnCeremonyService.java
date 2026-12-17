@@ -41,6 +41,12 @@ public class WebAuthnCeremonyService {
     private final WebAuthnCredentialStore store;
     private final RelyingParty relyingParty;
 
+    /**
+     * Inicializa o serviço de cerimônias WebAuthn configurando a Relying Party com o repositório de credenciais.
+     *
+     * @param config configuração imutável do adaptador WebAuthn.
+     * @param store  repositório utilizado para consultar e persistir credenciais.
+     */
     public WebAuthnCeremonyService(GenericWebAuthnConfig config, WebAuthnCredentialStore store) {
         this.config = config;
         this.store = store;
@@ -55,14 +61,34 @@ public class WebAuthnCeremonyService {
                 .build();
     }
 
+    /**
+     * Lista todas as credenciais WebAuthn registradas para o usuário informado.
+     *
+     * @param username nome de usuário normalizado.
+     * @return lista de credenciais armazenadas do usuário.
+     */
     public List<StoredWebAuthnCredential> getCredentialsForUser(String username) {
         return store.findByUsername(username);
     }
 
+    /**
+     * Remove todas as credenciais WebAuthn associadas ao usuário informado.
+     *
+     * @param username nome de usuário normalizado.
+     * @return número de credenciais removidas.
+     */
     public int deleteCredentialsForUser(String username) {
         return store.deleteCredentialsByUsername(username);
     }
 
+    /**
+     * Inicia uma cerimônia de registro WebAuthn gerando o desafio e as opções de criação de credencial.
+     *
+     * @param username    nome de usuário normalizado que está registrando a passkey.
+     * @param displayName nome de exibição do usuário apresentado pelo autenticador.
+     * @return objeto {@link RegistrationChallenge} contendo o JSON da requisição no servidor e as opções para o cliente.
+     * @throws IllegalStateException se falhar a serialização das opções de registro.
+     */
     public RegistrationChallenge startRegistration(String username, String displayName) {
         ByteArray userHandle = store.getUserHandleForUsername(username)
                 .orElseGet(() -> {
@@ -97,6 +123,16 @@ public class WebAuthnCeremonyService {
         }
     }
 
+    /**
+     * Valida e conclui a cerimônia de registro WebAuthn, persistindo a nova credencial no repositório.
+     *
+     * @param username               nome de usuário normalizado proprietário da credencial.
+     * @param requestJson            JSON da requisição de criação originalmente gerada pelo servidor.
+     * @param credentialResponseJson JSON de resposta retornado por {@code navigator.credentials.create()}.
+     * @param nickname               apelido amigável escolhido para identificar a credencial.
+     * @return credencial {@link StoredWebAuthnCredential} validada e persistida.
+     * @throws IllegalArgumentException se a validação criptográfica falhar ou o payload for inválido.
+     */
     public StoredWebAuthnCredential finishRegistration(
             String username,
             String requestJson,
@@ -135,6 +171,13 @@ public class WebAuthnCeremonyService {
         }
     }
 
+    /**
+     * Inicia uma cerimônia de autenticação (assertion) WebAuthn gerando o desafio para o navegador.
+     *
+     * @param usernameOpt nome de usuário opcional (vazio para fluxo discoverable/passwordless).
+     * @return objeto {@link AssertionChallenge} com o JSON da requisição do servidor e as opções do cliente.
+     * @throws IllegalStateException se falhar a serialização das opções de asserção.
+     */
     public AssertionChallenge startAssertion(Optional<String> usernameOpt) {
         StartAssertionOptions.StartAssertionOptionsBuilder builder = StartAssertionOptions.builder()
                 .userVerification(config.getUserVerification())
@@ -149,6 +192,14 @@ public class WebAuthnCeremonyService {
         }
     }
 
+    /**
+     * Valida a asserção WebAuthn retornada pelo autenticador e atualiza o contador de assinaturas da credencial.
+     *
+     * @param requestJson            JSON do desafio de asserção originalmente gerado pelo servidor.
+     * @param credentialResponseJson JSON da resposta retornada por {@code navigator.credentials.get()}.
+     * @return resultado {@link VerifiedAuthnResult} contendo usuário, ID da credencial, flag de verificação e contador.
+     * @throws IllegalArgumentException se a verificação da assinatura falhar ou o payload for inválido.
+     */
     public VerifiedAuthnResult finishAssertion(String requestJson, String credentialResponseJson) {
         try {
             AssertionRequest request = AssertionRequest.fromJson(requestJson);

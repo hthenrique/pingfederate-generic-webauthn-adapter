@@ -84,6 +84,11 @@ public final class GenericWebAuthnConfig {
     private final String uiSubtitle;
     private final String uiAccentColor;
 
+    /**
+     * Construtor privado que inicializa a configuração imutável a partir do {@link Builder}.
+     *
+     * @param builder instância do construtor contendo os valores configurados.
+     */
     private GenericWebAuthnConfig(Builder builder) {
         this.rpId = builder.rpId;
         this.rpName = builder.rpName;
@@ -119,13 +124,21 @@ public final class GenericWebAuthnConfig {
         this.uiAccentColor = SecurityUtils.sanitizeHexColor(builder.uiAccentColor, "#2563eb");
     }
 
+    /**
+     * Cria uma nova instância de {@link Builder} para construir uma configuração {@link GenericWebAuthnConfig}.
+     *
+     * @return novo {@link Builder} com os valores padrão.
+     */
     public static Builder builder() {
         return new Builder();
     }
 
     /**
-     * Normalizes a raw username coming from an upstream adapter or user input
-     * according to the configured {@link UsernameNormalization} strategy.
+     * Normaliza um nome de usuário bruto proveniente de um adaptador anterior ou da entrada do usuário
+     * de acordo com a estratégia configurada em {@link UsernameNormalization}.
+     *
+     * @param rawUsername nome de usuário bruto a ser normalizado.
+     * @return nome de usuário normalizado, ou {@code null} se a entrada for nula ou vazia.
      */
     public String normalizeUsername(String rawUsername) {
         if (rawUsername == null) {
@@ -144,45 +157,87 @@ public final class GenericWebAuthnConfig {
         };
     }
 
+    /**
+     * Remove o prefixo de domínio no formato {@code CORP\\jdoe} do nome de usuário informado.
+     *
+     * @param value nome de usuário possivelmente prefixado com domínio.
+     * @return nome de usuário sem o prefixo de domínio, ou o valor original se não houver barra invertida.
+     */
     private static String stripDomainPrefix(String value) {
         int slashIdx = value.indexOf('\\');
         return (slashIdx >= 0 && slashIdx < value.length() - 1) ? value.substring(slashIdx + 1) : value;
     }
 
+    /**
+     * Remove o sufixo de domínio de e-mail ({@code @dominio}) do nome de usuário informado.
+     *
+     * @param value nome de usuário ou endereço de e-mail.
+     * @return parte local antes do {@code @}, ou o valor original se não houver {@code @} após o primeiro caractere.
+     */
     private static String stripEmailDomain(String value) {
         int atIdx = value.indexOf('@');
         return (atIdx > 0) ? value.substring(0, atIdx) : value;
     }
 
+    /** @return identificador da Relying Party (RP ID). */
     public String getRpId() { return rpId; }
+    /** @return nome de exibição da Relying Party (RP Name). */
     public String getRpName() { return rpName; }
+    /** @return conjunto imutável de origens permitidas para cerimônias WebAuthn. */
     public Set<String> getAllowedOrigins() { return allowedOrigins; }
+    /** @return modo de operação configurado para o adaptador. */
     public OperationMode getOperationMode() { return operationMode; }
+    /** @return lista ordenada de chaves de atributos usadas para localizar o usuário encadeado. */
     public List<String> getChainedUserAttributeKeys() { return chainedUserAttributeKeys; }
+    /** @return estratégia de normalização aplicada aos nomes de usuário. */
     public UsernameNormalization getUsernameNormalization() { return usernameNormalization; }
+    /** @return {@code true} se os atributos encadeados devem ser encaminhados na saída. */
     public boolean isForwardChainedAttributes() { return forwardChainedAttributes; }
+    /** @return prefixo opcional aplicado aos atributos encadeados encaminhados. */
     public String getChainedAttributePrefix() { return chainedAttributePrefix; }
+    /** @return nome do atributo de saída que conterá o nome de usuário autenticado. */
     public String getOutputUsernameAttribute() { return outputUsernameAttribute; }
+    /** @return backend de armazenamento selecionado para persistência de credenciais. */
     public StorageBackend getStorageBackend() { return storageBackend; }
+    /** @return identificador do datastore LDAP configurado no PingFederate. */
     public String getLdapDatastoreId() { return ldapDatastoreId; }
+    /** @return Base DN utilizado nas buscas LDAP. */
     public String getBaseDn() { return baseDn; }
+    /** @return nome do atributo LDAP usado para localizar o usuário. */
     public String getLdapUsernameAttribute() { return ldapUsernameAttribute; }
+    /** @return nome do atributo LDAP usado para armazenar as credenciais WebAuthn. */
     public String getLdapCredentialAttribute() { return ldapCredentialAttribute; }
+    /** @return identificador do datastore JDBC configurado no PingFederate. */
     public String getJdbcDatastoreId() { return jdbcDatastoreId; }
+    /** @return nome sanitizado da tabela JDBC onde as credenciais são armazenadas. */
     public String getJdbcTableName() { return jdbcTableName; }
+    /** @return {@code true} se a tabela JDBC deve ser criada automaticamente caso não exista. */
     public boolean isJdbcAutoCreateTable() { return jdbcAutoCreateTable; }
+    /** @return URL base do serviço REST de armazenamento de credenciais. */
     public String getRestBaseUrl() { return restBaseUrl; }
+    /** @return nome do cabeçalho HTTP de autenticação enviado nas chamadas REST. */
     public String getRestAuthHeaderName() { return restAuthHeaderName; }
+    /** @return valor do cabeçalho HTTP de autenticação enviado nas chamadas REST. */
     public String getRestAuthHeaderValue() { return restAuthHeaderValue; }
+    /** @return tempo limite (em segundos) das requisições HTTP ao backend REST. */
     public int getRestTimeoutSeconds() { return restTimeoutSeconds; }
+    /** @return requisito de verificação de usuário (User Verification) nas cerimônias FIDO2. */
     public UserVerificationRequirement getUserVerification() { return userVerification; }
+    /** @return requisito de chave residente (Resident Key / Discoverable Credential). */
     public ResidentKeyRequirement getResidentKey() { return residentKey; }
+    /** @return {@code true} se o autorregistro de novas passkeys for permitido. */
     public boolean isAllowSelfRegistration() { return allowSelfRegistration; }
+    /** @return {@code true} se o fluxo sem senha (passwordless) for permitido. */
     public boolean isAllowPasswordless() { return allowPasswordless; }
+    /** @return {@code true} se o usuário puder redefinir suas credenciais registradas. */
     public boolean isAllowCredentialReset() { return allowCredentialReset; }
+    /** @return nome do arquivo de template HTML renderizado pelo adaptador. */
     public String getTemplateName() { return templateName; }
+    /** @return título exibido na interface de autenticação. */
     public String getUiTitle() { return uiTitle; }
+    /** @return subtítulo exibido na interface de autenticação. */
     public String getUiSubtitle() { return uiSubtitle; }
+    /** @return cor de destaque hexadecimal exibida na interface de autenticação. */
     public String getUiAccentColor() { return uiAccentColor; }
 
     public static final class Builder {
@@ -220,37 +275,192 @@ public final class GenericWebAuthnConfig {
         private String uiSubtitle = "Autenticacao FIDO2 segura";
         private String uiAccentColor = "#2563eb";
 
+        /**
+         * Define o identificador da Relying Party (RP ID).
+         * @param rpId domínio ou identificador da Relying Party.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder rpId(String rpId) { this.rpId = rpId; return this; }
+        /**
+         * Define o nome amigável da Relying Party.
+         * @param rpName nome de exibição da Relying Party.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder rpName(String rpName) { this.rpName = rpName; return this; }
+        /**
+         * Define o conjunto de origens permitidas para validação WebAuthn.
+         * @param allowedOrigins conjunto de URLs de origem permitidas.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder allowedOrigins(Set<String> allowedOrigins) { this.allowedOrigins = allowedOrigins; return this; }
+        /**
+         * Define o modo de operação do adaptador (MFA, standalone ou passwordless).
+         * @param operationMode modo de operação desejado.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder operationMode(OperationMode operationMode) { this.operationMode = operationMode; return this; }
+        /**
+         * Define as chaves de atributos usadas para extrair o usuário encadeado.
+         * @param keys lista ordenada de nomes de atributos.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder chainedUserAttributeKeys(List<String> keys) { this.chainedUserAttributeKeys = keys; return this; }
+        /**
+         * Define a estratégia de normalização de nome de usuário.
+         * @param norm estratégia de normalização.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder usernameNormalization(UsernameNormalization norm) { this.usernameNormalization = norm; return this; }
+        /**
+         * Define se os atributos recebidos do adaptador anterior devem ser encaminhados.
+         * @param forward {@code true} para encaminhar os atributos encadeados.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder forwardChainedAttributes(boolean forward) { this.forwardChainedAttributes = forward; return this; }
+        /**
+         * Define o prefixo adicionado aos atributos encadeados encaminhados.
+         * @param prefix prefixo dos atributos encaminhados.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder chainedAttributePrefix(String prefix) { this.chainedAttributePrefix = prefix; return this; }
+        /**
+         * Define o nome do atributo de saída que receberá o usuário autenticado.
+         * @param attr nome do atributo de saída.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder outputUsernameAttribute(String attr) { this.outputUsernameAttribute = attr; return this; }
+        /**
+         * Define o backend de armazenamento de credenciais.
+         * @param backend tipo de backend de armazenamento.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder storageBackend(StorageBackend backend) { this.storageBackend = backend; return this; }
+        /**
+         * Define o ID do datastore LDAP no PingFederate.
+         * @param id identificador do datastore LDAP.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder ldapDatastoreId(String id) { this.ldapDatastoreId = id; return this; }
+        /**
+         * Define o Base DN para consultas LDAP.
+         * @param baseDn Distinguished Name base da busca.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder baseDn(String baseDn) { this.baseDn = baseDn; return this; }
+        /**
+         * Define o atributo LDAP que identifica o usuário.
+         * @param attr nome do atributo de usuário no LDAP.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder ldapUsernameAttribute(String attr) { this.ldapUsernameAttribute = attr; return this; }
+        /**
+         * Define o atributo LDAP onde as credenciais WebAuthn são gravadas.
+         * @param attr nome do atributo de credencial no LDAP.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder ldapCredentialAttribute(String attr) { this.ldapCredentialAttribute = attr; return this; }
+        /**
+         * Define o ID do datastore JDBC no PingFederate.
+         * @param id identificador do datastore JDBC.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder jdbcDatastoreId(String id) { this.jdbcDatastoreId = id; return this; }
+        /**
+         * Define o nome da tabela JDBC para persistência de credenciais.
+         * @param tableName nome da tabela no banco de dados.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder jdbcTableName(String tableName) { this.jdbcTableName = tableName; return this; }
+        /**
+         * Define se a tabela JDBC deve ser criada automaticamente na inicialização.
+         * @param autoCreate {@code true} para habilitar a criação automática da tabela.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder jdbcAutoCreateTable(boolean autoCreate) { this.jdbcAutoCreateTable = autoCreate; return this; }
+        /**
+         * Define a URL base da API REST de armazenamento.
+         * @param url URL base do serviço REST.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder restBaseUrl(String url) { this.restBaseUrl = url; return this; }
+        /**
+         * Define o nome do cabeçalho de autenticação para chamadas REST.
+         * @param name nome do cabeçalho HTTP.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder restAuthHeaderName(String name) { this.restAuthHeaderName = name; return this; }
+        /**
+         * Define o valor do cabeçalho de autenticação para chamadas REST.
+         * @param value valor/token do cabeçalho HTTP.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder restAuthHeaderValue(String value) { this.restAuthHeaderValue = value; return this; }
+        /**
+         * Define o timeout em segundos para requisições ao backend REST.
+         * @param seconds tempo limite em segundos.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder restTimeoutSeconds(int seconds) { this.restTimeoutSeconds = seconds; return this; }
+        /**
+         * Define o requisito de verificação de usuário (User Verification).
+         * @param uv política de verificação de usuário.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder userVerification(UserVerificationRequirement uv) { this.userVerification = uv; return this; }
+        /**
+         * Define o requisito de chave residente (Resident Key).
+         * @param rk política de chave residente.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder residentKey(ResidentKeyRequirement rk) { this.residentKey = rk; return this; }
+        /**
+         * Define se usuários sem passkey podem realizar o autorregistro durante a autenticação.
+         * @param allow {@code true} para permitir autorregistro.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder allowSelfRegistration(boolean allow) { this.allowSelfRegistration = allow; return this; }
+        /**
+         * Define se o fluxo passwordless (sem usuário encadeado) é permitido.
+         * @param allow {@code true} para permitir fluxo passwordless.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder allowPasswordless(boolean allow) { this.allowPasswordless = allow; return this; }
+        /**
+         * Define se o usuário pode redefinir/remover suas credenciais registradas.
+         * @param allow {@code true} para permitir redefinição de credenciais.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder allowCredentialReset(boolean allow) { this.allowCredentialReset = allow; return this; }
+        /**
+         * Define o nome do template HTML utilizado pelo adaptador.
+         * @param name nome do arquivo de template.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder templateName(String name) { this.templateName = name; return this; }
+        /**
+         * Define o título exibido na interface do usuário.
+         * @param title título da página de autenticação.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder uiTitle(String title) { this.uiTitle = title; return this; }
+        /**
+         * Define o subtítulo exibido na interface do usuário.
+         * @param subtitle subtítulo da página de autenticação.
+         * @return esta instância de {@link Builder}.
+         */
         public Builder uiSubtitle(String subtitle) { this.uiSubtitle = subtitle; return this; }
+        /**
+         * Define a cor de destaque em hexadecimal da interface do usuário.
+         * @param color código de cor hexadecimal (ex.: {@code #2563eb}).
+         * @return esta instância de {@link Builder}.
+         */
         public Builder uiAccentColor(String color) { this.uiAccentColor = color; return this; }
 
+        /**
+         * Constrói a instância imutável de {@link GenericWebAuthnConfig}.
+         *
+         * @return nova configuração {@link GenericWebAuthnConfig}.
+         */
         public GenericWebAuthnConfig build() {
             return new GenericWebAuthnConfig(this);
         }

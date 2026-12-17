@@ -53,12 +53,23 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
     private final String baseUrl;
     private final Duration timeout;
 
+    /**
+     * Inicializa o repositório REST criando um {@link HttpClient} padrão com o timeout configurado.
+     *
+     * @param config configuração do adaptador contendo a URL base e credenciais da API REST.
+     */
     public RestWebAuthnCredentialStore(GenericWebAuthnConfig config) {
         this(config, HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(config.getRestTimeoutSeconds()))
                 .build());
     }
 
+    /**
+     * Inicializa o repositório REST com um {@link HttpClient} customizado (útil para testes ou pools específicos).
+     *
+     * @param config     configuração do adaptador WebAuthn.
+     * @param httpClient instância de {@link HttpClient} utilizada para enviar as requisições HTTP.
+     */
     public RestWebAuthnCredentialStore(GenericWebAuthnConfig config, HttpClient httpClient) {
         this.config = config;
         this.httpClient = httpClient;
@@ -67,6 +78,13 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         this.timeout = Duration.ofSeconds(config.getRestTimeoutSeconds());
     }
 
+    /**
+     * Consulta na API REST todas as credenciais WebAuthn associadas ao usuário informado.
+     *
+     * @param username nome de usuário normalizado.
+     * @return lista de credenciais retornadas pela API REST, ou lista vazia em caso de 404 ou entrada inválida.
+     * @throws IllegalStateException se a API retornar erro HTTP ou falhar a comunicação.
+     */
     @Override
     public List<StoredWebAuthnCredential> findByUsername(String username) {
         if (username == null || username.isBlank() || baseUrl.isEmpty()) {
@@ -90,6 +108,12 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Envia uma requisição POST para persistir uma nova credencial WebAuthn na API REST.
+     *
+     * @param credential credencial {@link StoredWebAuthnCredential} a ser enviada no corpo JSON.
+     * @throws IllegalStateException se a API REST retornar status de erro ou falhar a requisição.
+     */
     @Override
     public void saveCredential(StoredWebAuthnCredential credential) {
         try {
@@ -107,6 +131,15 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Envia uma requisição PATCH para atualizar o contador de assinaturas e o último uso da credencial na API REST.
+     *
+     * @param username              nome de usuário proprietário da credencial.
+     * @param credentialIdBase64Url identificador da credencial codificado em Base64 URL.
+     * @param newCount              novo valor do contador de assinaturas.
+     * @param usedAt                instante da utilização (usa o instante atual se nulo).
+     * @throws IllegalStateException se a API REST retornar status de erro ou falhar a requisição.
+     */
     @Override
     public void updateSignatureCount(String username, String credentialIdBase64Url, long newCount, Instant usedAt) {
         try {
@@ -129,6 +162,13 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Envia uma requisição DELETE para remover todas as credenciais do usuário na API REST.
+     *
+     * @param username nome de usuário cujas credenciais serão removidas.
+     * @return quantidade de credenciais removidas reportada pela API, ou {@code 0} se não encontrado.
+     * @throws IllegalStateException se a API REST retornar status de erro ou falhar a requisição.
+     */
     @Override
     public int deleteCredentialsByUsername(String username) {
         if (username == null || username.isBlank()) {
@@ -159,6 +199,12 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Retorna os descritores de credenciais públicas do usuário obtidos via API REST.
+     *
+     * @param username nome de usuário normalizado.
+     * @return conjunto de {@link PublicKeyCredentialDescriptor} do usuário.
+     */
     @Override
     public Set<PublicKeyCredentialDescriptor> getCredentialIdsForUsername(String username) {
         Set<PublicKeyCredentialDescriptor> set = new LinkedHashSet<>();
@@ -175,6 +221,12 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return set;
     }
 
+    /**
+     * Obtém o user handle do usuário a partir das credenciais retornadas pela API REST.
+     *
+     * @param username nome de usuário normalizado.
+     * @return {@link Optional} com o {@link ByteArray} do user handle, ou vazio se não houver credenciais.
+     */
     @Override
     public Optional<ByteArray> getUserHandleForUsername(String username) {
         return findByUsername(username).stream()
@@ -188,6 +240,12 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
                 });
     }
 
+    /**
+     * Consulta na API REST o nome de usuário associado ao user handle informado.
+     *
+     * @param userHandle identificador opaco do usuário em bytes.
+     * @return {@link Optional} contendo o nome de usuário correspondente, ou vazio se não encontrado.
+     */
     @Override
     public Optional<String> getUsernameForUserHandle(ByteArray userHandle) {
         if (userHandle == null || baseUrl.isEmpty()) {
@@ -210,6 +268,13 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Busca na API REST uma credencial registrada pelo ID da credencial e pelo user handle opcional.
+     *
+     * @param credentialId identificador da credencial em bytes.
+     * @param userHandle   identificador opaco do usuário em bytes (pode ser nulo).
+     * @return {@link Optional} com a {@link RegisteredCredential} encontrada, ou vazio se inexistente.
+     */
     @Override
     public Optional<RegisteredCredential> lookup(ByteArray credentialId, ByteArray userHandle) {
         if (credentialId == null) {
@@ -224,6 +289,12 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
                 .map(InMemoryWebAuthnCredentialStore::toRegisteredCredential);
     }
 
+    /**
+     * Busca na API REST todas as credenciais registradas que correspondem ao ID da credencial informado.
+     *
+     * @param credentialId identificador da credencial em bytes.
+     * @return conjunto de {@link RegisteredCredential} correspondentes.
+     */
     @Override
     public Set<RegisteredCredential> lookupAll(ByteArray credentialId) {
         if (credentialId == null) {
@@ -237,6 +308,12 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return set;
     }
 
+    /**
+     * Executa uma requisição GET de lookup na API REST e desserializa a resposta (array ou objeto único) em uma lista.
+     *
+     * @param pathAndQuery caminho relativo e query string a serem anexados à URL base.
+     * @return lista de {@link StoredWebAuthnCredential} retornadas pela API, ou lista vazia em caso de erro.
+     */
     private List<StoredWebAuthnCredential> fetchLookupList(String pathAndQuery) {
         if (baseUrl.isEmpty()) {
             return Collections.emptyList();
@@ -258,6 +335,12 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Cria um {@link HttpRequest.Builder} configurado com URL completa, timeout e cabeçalho de autenticação opcional.
+     *
+     * @param pathAndQuery caminho relativo e query string do endpoint REST.
+     * @return construtor de requisição HTTP pronto para definir o método e o corpo.
+     */
     private HttpRequest.Builder requestBuilder(String pathAndQuery) {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + pathAndQuery))
@@ -269,6 +352,12 @@ public class RestWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return builder;
     }
 
+    /**
+     * Codifica uma string para uso seguro em parâmetros de URL utilizando UTF-8.
+     *
+     * @param val valor bruto a ser codificado.
+     * @return valor codificado no formato URL-encoded.
+     */
     private static String urlEncode(String val) {
         return URLEncoder.encode(val, StandardCharsets.UTF_8);
     }

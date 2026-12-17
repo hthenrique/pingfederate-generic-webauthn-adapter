@@ -50,10 +50,22 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
 
     private final GenericWebAuthnConfig config;
 
+    /**
+     * Inicializa o repositório LDAP com a configuração do adaptador.
+     *
+     * @param config configuração contendo o ID do datastore LDAP, Base DN e nomes de atributos.
+     */
     public LdapWebAuthnCredentialStore(GenericWebAuthnConfig config) {
         this.config = config;
     }
 
+    /**
+     * Busca no diretório LDAP todas as credenciais WebAuthn armazenadas para o usuário informado.
+     *
+     * @param username nome de usuário normalizado.
+     * @return lista de credenciais encontradas no atributo configurado do usuário.
+     * @throws IllegalStateException se ocorrer erro de comunicação ou leitura no LDAP.
+     */
     @Override
     public List<StoredWebAuthnCredential> findByUsername(String username) {
         if (username == null || username.isBlank()) {
@@ -68,6 +80,12 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Salva ou substitui uma credencial WebAuthn no atributo LDAP configurado para o usuário.
+     *
+     * @param credential credencial {@link StoredWebAuthnCredential} a ser persistida.
+     * @throws IllegalStateException se o usuário não for encontrado ou falhar a escrita no LDAP.
+     */
     @Override
     public void saveCredential(StoredWebAuthnCredential credential) {
         try (LDAPConnection conn = openConnection()) {
@@ -89,6 +107,15 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Atualiza o contador de assinaturas e o timestamp de último uso de uma credencial no LDAP.
+     *
+     * @param username              nome de usuário proprietário da credencial.
+     * @param credentialIdBase64Url identificador da credencial em Base64 URL.
+     * @param newCount              novo valor do contador de assinaturas.
+     * @param usedAt                instante da utilização da credencial.
+     * @throws IllegalStateException se ocorrer erro ao modificar a entrada no LDAP.
+     */
     @Override
     public void updateSignatureCount(String username, String credentialIdBase64Url, long newCount, Instant usedAt) {
         try (LDAPConnection conn = openConnection()) {
@@ -120,6 +147,13 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Remove todas as credenciais WebAuthn do atributo LDAP do usuário, preservando valores não-WebAuthn.
+     *
+     * @param username nome de usuário cujas credenciais serão removidas.
+     * @return quantidade de credenciais WebAuthn removidas.
+     * @throws IllegalStateException se ocorrer erro durante a modificação no LDAP.
+     */
     @Override
     public int deleteCredentialsByUsername(String username) {
         if (username == null || username.isBlank()) {
@@ -157,6 +191,12 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Retorna os descritores de credenciais públicas associadas ao usuário no diretório LDAP.
+     *
+     * @param username nome de usuário normalizado.
+     * @return conjunto de {@link PublicKeyCredentialDescriptor} do usuário.
+     */
     @Override
     public Set<PublicKeyCredentialDescriptor> getCredentialIdsForUsername(String username) {
         Set<PublicKeyCredentialDescriptor> descriptors = new LinkedHashSet<>();
@@ -173,6 +213,12 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return descriptors;
     }
 
+    /**
+     * Obtém o user handle do usuário a partir da primeira credencial WebAuthn encontrada no LDAP.
+     *
+     * @param username nome de usuário normalizado.
+     * @return {@link Optional} contendo o {@link ByteArray} do user handle, ou vazio se inexistente.
+     */
     @Override
     public Optional<ByteArray> getUserHandleForUsername(String username) {
         return findByUsername(username).stream()
@@ -186,6 +232,12 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
                 });
     }
 
+    /**
+     * Localiza no LDAP o nome de usuário correspondente a um determinado user handle usando filtro de prefixo.
+     *
+     * @param userHandle identificador opaco do usuário em bytes.
+     * @return {@link Optional} com o nome de usuário encontrado (quando único), ou vazio caso contrário.
+     */
     @Override
     public Optional<String> getUsernameForUserHandle(ByteArray userHandle) {
         if (userHandle == null) {
@@ -213,6 +265,13 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Busca no LDAP uma credencial registrada pelo ID da credencial e pelo user handle opcional.
+     *
+     * @param credentialId identificador da credencial em bytes.
+     * @param userHandle   identificador opaco do usuário em bytes (pode ser nulo).
+     * @return {@link Optional} com a {@link RegisteredCredential} encontrada, ou vazio se não encontrada.
+     */
     @Override
     public Optional<RegisteredCredential> lookup(ByteArray credentialId, ByteArray userHandle) {
         if (credentialId == null) {
@@ -246,6 +305,12 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Busca no LDAP todas as credenciais registradas que correspondem ao ID da credencial informado.
+     *
+     * @param credentialId identificador da credencial em bytes.
+     * @return conjunto de {@link RegisteredCredential} correspondentes.
+     */
     @Override
     public Set<RegisteredCredential> lookupAll(ByteArray credentialId) {
         if (credentialId == null) {
@@ -275,6 +340,14 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return matches;
     }
 
+    /**
+     * Localiza a entrada LDAP única correspondente ao nome de usuário configurado.
+     *
+     * @param conn     conexão LDAP ativa.
+     * @param username nome de usuário normalizado a ser buscado.
+     * @return {@link Optional} contendo a {@link SearchResultEntry} se exatamente uma entrada for encontrada.
+     * @throws Exception se ocorrer erro na busca LDAP.
+     */
     private Optional<SearchResultEntry> findUserEntryByUsername(LDAPConnection conn, String username) throws Exception {
         Filter filter = Filter.createEqualityFilter(config.getLdapUsernameAttribute(), username);
         SearchRequest req = new SearchRequest(
@@ -292,6 +365,12 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return Optional.of(result.getSearchEntries().get(0));
     }
 
+    /**
+     * Extrai e decodifica todas as credenciais WebAuthn válidas do atributo LDAP de uma entrada.
+     *
+     * @param entry entrada LDAP retornada pela busca.
+     * @return lista de {@link StoredWebAuthnCredential} decodificadas.
+     */
     private List<StoredWebAuthnCredential> parseCredentialsFromEntry(SearchResultEntry entry) {
         String[] rawValues = entry.getAttributeValues(config.getLdapCredentialAttribute());
         if (rawValues == null) {
@@ -304,6 +383,13 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return list;
     }
 
+    /**
+     * Mantém todos os valores do atributo LDAP da entrada, exceto a credencial cujo ID será substituído.
+     *
+     * @param entry                 entrada LDAP do usuário.
+     * @param credentialIdToReplace ID da credencial (em Base64 URL) que será removida da lista atual.
+     * @return lista de strings preservadas para atualização do atributo LDAP.
+     */
     private List<String> retainNonMatchingCredentials(SearchResultEntry entry, String credentialIdToReplace) {
         List<String> retained = new ArrayList<>();
         String[] rawValues = entry.getAttributeValues(config.getLdapCredentialAttribute());
@@ -319,10 +405,22 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return retained;
     }
 
+    /**
+     * Codifica uma credencial no formato textual indexável gravado no LDAP.
+     *
+     * @param cred credencial a ser codificada.
+     * @return registro formatado com prefixo, userHandle, credentialId e JSON.
+     */
     static String encodeRecord(StoredWebAuthnCredential cred) {
         return RECORD_PREFIX + cred.getUserHandleBase64Url() + ":" + cred.getCredentialIdBase64Url() + ":" + cred.toJson();
     }
 
+    /**
+     * Decodifica um registro textual armazenado no LDAP para {@link StoredWebAuthnCredential}.
+     *
+     * @param raw valor bruto do atributo LDAP.
+     * @return {@link Optional} com a credencial decodificada, ou vazio se o formato não corresponder.
+     */
     static Optional<StoredWebAuthnCredential> decodeRecord(String raw) {
         if (raw == null || !raw.startsWith(RECORD_PREFIX)) {
             return Optional.empty();
@@ -343,6 +441,12 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         }
     }
 
+    /**
+     * Abre e autentica uma conexão LDAP utilizando as informações do Data Store do PingFederate.
+     *
+     * @return conexão {@link LDAPConnection} pronta para consultas e modificações.
+     * @throws Exception se o datastore não for encontrado ou falhar a conexão/bind.
+     */
     private LDAPConnection openConnection() throws Exception {
         LdapInfo ldapInfo = new DataSourceAccessor().getLdapInfo(config.getLdapDatastoreId());
         if (ldapInfo == null) {
@@ -366,6 +470,12 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return connection;
     }
 
+    /**
+     * Constrói uma {@link SocketFactory} TLSv1.3 confiando nas autoridades certificadoras configuradas no PingFederate.
+     *
+     * @return {@link SocketFactory} configurada com o truststore do PingFederate.
+     * @throws Exception se ocorrer erro ao carregar certificados ou inicializar o contexto SSL.
+     */
     private SocketFactory buildTrustedSslSocketFactory() throws Exception {
         KeyStore trustStore = KeyStore.getInstance(KeyStore.getDefaultType());
         trustStore.load(null, null);
@@ -386,6 +496,15 @@ public class LdapWebAuthnCredentialStore implements WebAuthnCredentialStore {
         return sslContext.getSocketFactory();
     }
 
+    /**
+     * Analisa as strings de host ou URL do servidor LDAP do PingFederate para extrair host, porta e uso de SSL.
+     *
+     * @param ssl       indica se SSL está habilitado na configuração do datastore.
+     * @param rawHost   valor bruto do campo host do datastore.
+     * @param serverUrl URL completa do servidor LDAP (usada como alternativa se {@code rawHost} estiver vazio).
+     * @return registro {@link HostAndPort} com host, porta e flag SSL resolvidos.
+     * @throws IllegalStateException se nenhum host válido for informado.
+     */
     static HostAndPort parseEndpointStrings(boolean ssl, String rawHost, String serverUrl) {
         String effective = (rawHost != null && !rawHost.isBlank()) ? rawHost : serverUrl;
         if (effective == null || effective.isBlank()) {

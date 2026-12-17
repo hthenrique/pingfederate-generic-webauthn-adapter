@@ -148,14 +148,28 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
     private volatile WebAuthnCeremonyService ceremonyService;
     private final InMemoryWebAuthnCredentialStore sharedInMemoryStore = new InMemoryWebAuthnCredentialStore();
 
+    /**
+     * Construtor padrão exigido pelo PingFederate para instanciar o adaptador em tempo de execução.
+     */
     public GenericWebAuthnIdpAdapter() {
     }
 
+    /**
+     * Construtor alternativo utilizado principalmente em testes para injetar configuração e serviço de cerimônias.
+     *
+     * @param config          configuração imutável do adaptador.
+     * @param ceremonyService serviço de execução de cerimônias WebAuthn.
+     */
     public GenericWebAuthnIdpAdapter(GenericWebAuthnConfig config, WebAuthnCeremonyService ceremonyService) {
         this.adapterConfig = config;
         this.ceremonyService = ceremonyService;
     }
 
+    /**
+     * Constrói o descritor de interface administrativa (GUI) e o contrato de atributos do adaptador no PingFederate.
+     *
+     * @return instância configurada de {@link IdpAuthnAdapterDescriptor}.
+     */
     private IdpAuthnAdapterDescriptor buildDescriptor() {
         AdapterConfigurationGuiDescriptor gui = new AdapterConfigurationGuiDescriptor(
                 "Generic WebAuthn / FIDO2 / Passkeys IdP Adapter designed to chain with any upstream PingFederate adapter and pluggable credential stores."
@@ -429,6 +443,11 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return desc;
     }
 
+    /**
+     * Retorna o descritor do adaptador para o PingFederate, construindo-o sob demanda na primeira chamada.
+     *
+     * @return descritor {@link IdpAuthnAdapterDescriptor} do adaptador.
+     */
     @Override
     public IdpAuthnAdapterDescriptor getAdapterDescriptor() {
         IdpAuthnAdapterDescriptor current = this.descriptor;
@@ -439,6 +458,12 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return current;
     }
 
+    /**
+     * Lê as propriedades configuradas na console administrativa do PingFederate, inicializa
+     * o objeto {@link GenericWebAuthnConfig}, o repositório de credenciais e o serviço WebAuthn.
+     *
+     * @param configuration objeto {@link Configuration} contendo os campos preenchidos pelo administrador.
+     */
     @Override
     public void configure(Configuration configuration) {
         String rawRpId = trimOrDefault(configuration.getFieldValue(FIELD_RP_ID), "auto");
@@ -521,6 +546,13 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         this.ceremonyService = new WebAuthnCeremonyService(cfg, store);
     }
 
+    /**
+     * Instancia a implementação de {@link WebAuthnCredentialStore} correspondente ao backend configurado,
+     * utilizando o repositório em memória como fallback caso o datastore requerido esteja vazio.
+     *
+     * @param cfg configuração ativa do adaptador.
+     * @return implementação de {@link WebAuthnCredentialStore} pronta para uso.
+     */
     private WebAuthnCredentialStore createStore(GenericWebAuthnConfig cfg) {
         return switch (cfg.getStorageBackend()) {
             case IN_MEMORY -> sharedInMemoryStore;
@@ -548,11 +580,27 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         };
     }
 
+    /**
+     * Retorna metadados adicionais do adaptador para o PingFederate.
+     *
+     * @return mapa vazio (nenhum metadado extra exposto).
+     */
     @Override
     public Map<String, Object> getAdapterInfo() {
         return Collections.emptyMap();
     }
 
+    /**
+     * Ponto de entrada principal da autenticação no PingFederate. Gerencia o usuário encadeado,
+     * mantém estado transacional e roteia entre exibição inicial da tela ou processamento de POST.
+     *
+     * @param req          requisição HTTP do navegador do usuário.
+     * @param resp         resposta HTTP onde cabeçalhos de segurança e template são gravados.
+     * @param inParameters parâmetros de entrada fornecidos pelo PingFederate (resumePath, atributos encadeados, etc.).
+     * @return {@link AuthnAdapterResponse} indicando {@code IN_PROGRESS}, {@code SUCCESS} ou {@code FAILURE}.
+     * @throws AuthnAdapterException se parâmetros obrigatórios do PingFederate estiverem ausentes.
+     * @throws IOException           se ocorrer erro ao renderizar o template HTML.
+     */
     @Override
     public AuthnAdapterResponse lookupAuthN(
             HttpServletRequest req,
@@ -614,6 +662,20 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return initiateStep(req, resp, resumePath, state, lockedUsername, null, adapterResponse);
     }
 
+    /**
+     * Processa submissões POST do formulário WebAuthn após validar o token CSRF,
+     * executando a ação solicitada (identificação, registro, autenticação, reset ou cancelamento).
+     *
+     * @param req                requisição HTTP contendo os parâmetros do formulário.
+     * @param resp               resposta HTTP.
+     * @param resumePath         caminho de retomada da transação no PingFederate.
+     * @param state              suporte de estado transacional da sessão.
+     * @param lockedUsername     nome de usuário bloqueado vindo do adaptador anterior (ou {@code null}).
+     * @param rawChainedUsername nome de usuário bruto antes da normalização (ou {@code null}).
+     * @param adapterResponse    objeto de resposta do adaptador a ser preenchido.
+     * @return {@link AuthnAdapterResponse} atualizado conforme o resultado da ação.
+     * @throws IOException se ocorrer erro ao renderizar a próxima tela.
+     */
     private AuthnAdapterResponse handlePostBack(
             HttpServletRequest req,
             HttpServletResponse resp,
@@ -749,6 +811,20 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         };
     }
 
+    /**
+     * Determina o próximo passo da jornada WebAuthn para o usuário: inicia asserção se já houver
+     * credenciais registradas, inicia autorregistro se habilitado ou exibe a tela de identificação.
+     *
+     * @param req             requisição HTTP atual.
+     * @param resp            resposta HTTP atual.
+     * @param resumePath      caminho de retomada da transação no PingFederate.
+     * @param state           suporte de estado transacional.
+     * @param username        nome de usuário normalizado (ou {@code null} se ainda não identificado).
+     * @param bannerMessage   mensagem informativa ou de erro opcional exibida na tela.
+     * @param adapterResponse objeto de resposta do adaptador a ser preenchido.
+     * @return {@link AuthnAdapterResponse} com status {@code IN_PROGRESS} ou {@code FAILURE}.
+     * @throws IOException se ocorrer erro ao renderizar o template Velocity.
+     */
     private AuthnAdapterResponse initiateStep(
             HttpServletRequest req,
             HttpServletResponse resp,
@@ -783,6 +859,21 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return renderScreen(req, resp, resumePath, state, CEREMONY_IDENTIFY, null, "{}", bannerMessage, adapterResponse);
     }
 
+    /**
+     * Gera novos tokens CSRF e nonce CSP, aplica cabeçalhos de segurança e renderiza o template HTML Velocity.
+     *
+     * @param req                 requisição HTTP atual.
+     * @param resp                resposta HTTP atual.
+     * @param resumePath          caminho de retomada do PingFederate usado como action do formulário.
+     * @param state               suporte de estado transacional.
+     * @param mode                modo de tela a renderizar ({@code identify}, {@code register} ou {@code authenticate}).
+     * @param username            nome de usuário ativo (ou {@code null}).
+     * @param webauthnOptionsJson JSON com as opções WebAuthn enviadas ao navegador.
+     * @param errorMessage        mensagem de erro ou aviso exibida ao usuário (ou {@code null}).
+     * @param adapterResponse     objeto de resposta do adaptador a ser marcado como {@code IN_PROGRESS}.
+     * @return {@link AuthnAdapterResponse} com status {@code IN_PROGRESS}.
+     * @throws IOException se falhar a renderização do template Velocity.
+     */
     private AuthnAdapterResponse renderScreen(
             HttpServletRequest req,
             HttpServletResponse resp,
@@ -836,6 +927,18 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return adapterResponse;
     }
 
+    /**
+     * Monta o contrato de atributos de saída e finaliza o adaptador com status {@code SUCCESS}.
+     *
+     * @param adapterResponse    objeto de resposta do adaptador.
+     * @param username           nome de usuário autenticado/registrado.
+     * @param rawChainedUsername nome de usuário bruto recebido do adaptador anterior (se houver).
+     * @param credentialId       identificador Base64 URL da credencial utilizada ou criada.
+     * @param authnMethod        método de autenticação realizado ({@code webauthn} ou {@code webauthn-register}).
+     * @param userVerified       indica se o autenticador realizou verificação do usuário (UV).
+     * @param chainedAttrs       mapa de atributos do adaptador anterior a serem encaminhados, se habilitado.
+     * @return {@link AuthnAdapterResponse} configurado com sucesso.
+     */
     private AuthnAdapterResponse succeed(
             AuthnAdapterResponse adapterResponse,
             String username,
@@ -867,12 +970,26 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return adapterResponse;
     }
 
+    /**
+     * Finaliza o adaptador com status {@code FAILURE} e define a mensagem de erro retornada ao PingFederate.
+     *
+     * @param adapterResponse objeto de resposta do adaptador.
+     * @param message         mensagem descritiva da falha.
+     * @return {@link AuthnAdapterResponse} marcado como falha.
+     */
     private AuthnAdapterResponse failClose(AuthnAdapterResponse adapterResponse, String message) {
         adapterResponse.setAuthnStatus(AUTHN_STATUS.FAILURE);
         adapterResponse.setErrorMessage(message);
         return adapterResponse;
     }
 
+    /**
+     * Remove todos os atributos temporários armazenados no estado transacional do adaptador.
+     *
+     * @param state suporte de estado transacional do PingFederate.
+     * @param req   requisição HTTP atual.
+     * @param resp  resposta HTTP atual.
+     */
     private void clearTransactionState(TransactionalStateSupport state, HttpServletRequest req, HttpServletResponse resp) {
         state.removeAttribute(STATE_CSRF_TOKEN, req, resp);
         state.removeAttribute(STATE_CEREMONY_TYPE, req, resp);
@@ -883,6 +1000,14 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         state.removeAttribute(STATE_CHAINED_ATTRS, req, resp);
     }
 
+    /**
+     * Extrai o nome de usuário encadeado a partir dos parâmetros de entrada do PingFederate,
+     * verificando primeiro {@code IN_PARAMETER_NAME_USERID} e depois as chaves configuradas em ordem de prioridade.
+     *
+     * @param inParameters  mapa de parâmetros de entrada do adaptador.
+     * @param candidateKeys lista ordenada de chaves de atributos a inspecionar nos atributos encadeados.
+     * @return nome de usuário encontrado (com espaços removidos nas extremidades), ou {@code null} se ausente.
+     */
     static String extractChainedUsername(Map<String, Object> inParameters, List<String> candidateKeys) {
         Object directUser = inParameters.get(IN_PARAMETER_NAME_USERID);
         if (directUser instanceof String s && !s.isBlank()) {
@@ -907,6 +1032,12 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return null;
     }
 
+    /**
+     * Converte os atributos encadeados recebidos em {@code inParameters} para um mapa simples chave-valor.
+     *
+     * @param inParameters mapa de parâmetros de entrada fornecido pelo PingFederate.
+     * @return mapa ordenado contendo os nomes e valores dos atributos encadeados.
+     */
     static Map<String, String> extractChainedAttributeMap(Map<String, Object> inParameters) {
         Object chainedObj = inParameters.get(IN_PARAMETER_NAME_CHAINED_ATTRIBUTES);
         Map<String, String> result = new LinkedHashMap<>();
@@ -927,6 +1058,18 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return result;
     }
 
+    /**
+     * Implementação legada da interface {@code IdpAuthenticationAdapter} que delega para {@link #lookupAuthN(HttpServletRequest, HttpServletResponse, Map)}.
+     *
+     * @param req               requisição HTTP.
+     * @param resp              resposta HTTP.
+     * @param partnerSpEntityId entity ID do Service Provider parceiro.
+     * @param authnPolicy       política de autenticação aplicada.
+     * @param resumePath        caminho de retomada da transação.
+     * @return mapa de atributos em caso de sucesso, ou {@code null} caso contrário.
+     * @throws AuthnAdapterException em caso de erro de configuração ou protocolo.
+     * @throws IOException           em caso de erro de E/S na renderização.
+     */
     @Override
     @Deprecated
     @SuppressWarnings("rawtypes")
@@ -945,6 +1088,15 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return result.getAuthnStatus() == AUTHN_STATUS.SUCCESS ? result.getAttributeMap() : null;
     }
 
+    /**
+     * Executa o encerramento de sessão (logout) para este adaptador.
+     *
+     * @param authnIdentifiers identificadores da sessão autenticada.
+     * @param req              requisição HTTP.
+     * @param resp             resposta HTTP.
+     * @param resumePath       caminho de retomada do logout.
+     * @return {@code true} indicando que o logout foi concluído sem necessidade de interação adicional.
+     */
     @Override
     public boolean logoutAuthN(
             Map authnIdentifiers,
@@ -955,6 +1107,12 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return true;
     }
 
+    /**
+     * Resolve o Relying Party ID (rpId): se configurado como {@code "auto"}, extrai o host da Base URL do PingFederate.
+     *
+     * @param rawRpId valor configurado para o campo rpId.
+     * @return domínio resolvido para o Relying Party (padrão {@code "localhost"} se indisponível).
+     */
     static String resolveRpId(String rawRpId) {
         if (!"auto".equalsIgnoreCase(rawRpId)) {
             return rawRpId;
@@ -973,6 +1131,13 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return "localhost";
     }
 
+    /**
+     * Resolve o conjunto de origens permitidas: se configurado como {@code "auto"}, deriva a origem da Base URL do PingFederate.
+     *
+     * @param rawOrigins   lista separada por vírgulas de origens configuradas ou {@code "auto"}.
+     * @param resolvedRpId rpId já resolvido usado como fallback em HTTPS.
+     * @return conjunto de origens permitidas para validação WebAuthn.
+     */
     static Set<String> resolveAllowedOrigins(String rawOrigins, String resolvedRpId) {
         if (!"auto".equalsIgnoreCase(rawOrigins)) {
             Set<String> origins = Arrays.stream(rawOrigins.split(","))
@@ -996,6 +1161,12 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         return Set.of("https://" + resolvedRpId);
     }
 
+    /**
+     * Divide uma string separada por vírgulas em uma lista de valores sem espaços extras e sem itens vazios.
+     *
+     * @param raw string CSV de entrada.
+     * @return lista imutável com os itens extraídos.
+     */
     private static List<String> parseCsvList(String raw) {
         return Arrays.stream(raw.split(","))
                 .map(String::trim)
@@ -1003,10 +1174,24 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
                 .toList();
     }
 
+    /**
+     * Remove espaços das extremidades da string ou retorna o valor padrão caso ela seja nula ou vazia.
+     *
+     * @param value    valor de entrada.
+     * @param fallback valor padrão utilizado quando {@code value} for nulo ou em branco.
+     * @return string aparada ou {@code fallback}.
+     */
     private static String trimOrDefault(String value, String fallback) {
         return (value == null || value.isBlank()) ? fallback : value.trim();
     }
 
+    /**
+     * Converte uma string para inteiro, retornando um valor padrão em caso de nulo, vazio ou formato inválido.
+     *
+     * @param raw      texto numérico a ser convertido.
+     * @param fallback valor padrão retornado se a conversão falhar.
+     * @return inteiro convertido ou {@code fallback}.
+     */
     private static int parseIntOrDefault(String raw, int fallback) {
         if (raw == null || raw.isBlank()) {
             return fallback;
@@ -1018,6 +1203,15 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         }
     }
 
+    /**
+     * Converte uma string para uma constante de {@link Enum}, retornando o fallback se nula ou inválida.
+     *
+     * @param type     classe do enum de destino.
+     * @param raw      nome da constante do enum.
+     * @param fallback constante padrão caso {@code raw} seja nulo ou desconhecido.
+     * @param <E>      tipo do enum.
+     * @return constante do enum correspondente ou {@code fallback}.
+     */
     private static <E extends Enum<E>> E parseEnum(Class<E> type, String raw, E fallback) {
         if (raw == null || raw.isBlank()) {
             return fallback;
