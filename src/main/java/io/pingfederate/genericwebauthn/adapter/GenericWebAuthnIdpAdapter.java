@@ -4,6 +4,8 @@ import com.pingidentity.access.BaseUrlAccessor;
 import com.pingidentity.sdk.AuthnAdapterResponse;
 import com.pingidentity.sdk.AuthnAdapterResponse.AUTHN_STATUS;
 import com.pingidentity.sdk.IdpAuthenticationAdapterV2;
+import com.pingidentity.sdk.locale.LanguagePackMessages;
+import com.pingidentity.sdk.locale.LocaleUtil;
 import com.pingidentity.sdk.template.TemplateRendererUtil;
 import com.pingidentity.sdk.template.TemplateRendererUtilException;
 import com.yubico.webauthn.data.ResidentKeyRequirement;
@@ -817,6 +819,12 @@ public class GenericWebAuthnIdpAdapter implements IdpAuthenticationAdapterV2 {
         templateParams.put("allowCredentialReset", adapterConfig.isAllowCredentialReset() && userHasCreds);
         templateParams.put("webauthnOptionsJson", SecurityUtils.escapeJsonForScriptTag(webauthnOptionsJson));
         templateParams.put("errorMessage", errorMessage != null ? errorMessage : "");
+        try {
+            templateParams.put("languagePackMessages",
+                    new LanguagePackMessages("generic-webauthn-messages", LocaleUtil.getUserLocale(req)));
+        } catch (Throwable ignored) {
+            // Outside PingFederate runtime
+        }
 
         try {
             TemplateRendererUtil.render(req, resp, adapterConfig.getTemplateName(), templateParams);

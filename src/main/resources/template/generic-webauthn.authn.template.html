@@ -8,7 +8,7 @@ using PingFederate's standard UI layout and CSS classes.
 #set( $messageKeyPrefix = "generic.webauthn." )
 <html lang="$locale.getLanguage()" dir="ltr">
 <head>
-    <title>$templateMessages.getMessage($messageKeyPrefix, "title")</title>
+    <title>$languagePackMessages.getMessage($messageKeyPrefix, "title")</title>
     <base href="$CurrentPingFedBaseURL"/>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
@@ -23,7 +23,7 @@ using PingFederate's standard UI layout and CSS classes.
         #if($uiTitle && $uiTitle != "")
             $escape.escape($uiTitle)
         #else
-            $templateMessages.getMessage($messageKeyPrefix, "title")
+            $languagePackMessages.getMessage($messageKeyPrefix, "title")
         #end
     </div>
 
@@ -33,12 +33,12 @@ using PingFederate's standard UI layout and CSS classes.
                 #if($uiSubtitle && $uiSubtitle != "")
                     <div>$escape.escape($uiSubtitle)</div>
                 #else
-                    <div>$templateMessages.getMessage($messageKeyPrefix, "subtitle")</div>
+                    <div>$languagePackMessages.getMessage($messageKeyPrefix, "subtitle")</div>
                 #end
 
                 #if($username && $username != "")
                     <div class="ping-webauthn-user">
-                        $templateMessages.getMessage($messageKeyPrefix, "userLabel"): <strong>$escape.escape($username)</strong>
+                        $languagePackMessages.getMessage($messageKeyPrefix, "userLabel"): <strong>$escape.escape($username)</strong>
                     </div>
                 #end
 
@@ -55,7 +55,7 @@ using PingFederate's standard UI layout and CSS classes.
                     <input type="hidden" name="pf.webauthn.action" value="submit_username"/>
 
                     <div class="ping-input-label">
-                        <label for="gwa-username">$templateMessages.getMessage($messageKeyPrefix, "usernameLabel")</label>
+                        <label for="gwa-username">$languagePackMessages.getMessage($messageKeyPrefix, "usernameLabel")</label>
                     </div>
                     <div class="ping-input-container">
                         <input id="gwa-username" type="text" size="36" name="pf.webauthn.username" value="" autocorrect="off" autocapitalize="off" autocomplete="username webauthn" required autofocus/>
@@ -63,7 +63,7 @@ using PingFederate's standard UI layout and CSS classes.
 
                     <div class="ping-buttons">
                         <button type="submit" class="ping-button normal allow">
-                            $templateMessages.getMessage($messageKeyPrefix, "continueButton")
+                            $languagePackMessages.getMessage($messageKeyPrefix, "continueButton")
                         </button>
                     </div>
                 </form>
@@ -74,7 +74,7 @@ using PingFederate's standard UI layout and CSS classes.
                         <input type="hidden" name="pf.webauthn.action" value="start_passkey"/>
                         <div class="ping-buttons">
                             <button type="submit" class="ping-button normal">
-                                $templateMessages.getMessage($messageKeyPrefix, "passkeyButton")
+                                $languagePackMessages.getMessage($messageKeyPrefix, "passkeyButton")
                             </button>
                         </div>
                     </form>
@@ -86,15 +86,15 @@ using PingFederate's standard UI layout and CSS classes.
                     <input type="hidden" id="gwa-credential-json" name="pf.webauthn.credential" value=""/>
 
                     <div class="ping-input-label">
-                        <label for="gwa-nickname">$templateMessages.getMessage($messageKeyPrefix, "nicknameLabel")</label>
+                        <label for="gwa-nickname">$languagePackMessages.getMessage($messageKeyPrefix, "nicknameLabel")</label>
                     </div>
                     <div class="ping-input-container">
-                        <input id="gwa-nickname" type="text" size="36" name="pf.webauthn.nickname" maxlength="64" placeholder="$templateMessages.getMessage($messageKeyPrefix, 'nicknamePlaceholder')"/>
+                        <input id="gwa-nickname" type="text" size="36" name="pf.webauthn.nickname" maxlength="64" placeholder="$languagePackMessages.getMessage($messageKeyPrefix, 'nicknamePlaceholder')"/>
                     </div>
 
                     <div class="ping-buttons">
                         <button type="button" id="gwa-trigger-btn" class="ping-button normal allow">
-                            $templateMessages.getMessage($messageKeyPrefix, "registerButton")
+                            $languagePackMessages.getMessage($messageKeyPrefix, "registerButton")
                         </button>
                     </div>
                 </form>
@@ -106,7 +106,7 @@ using PingFederate's standard UI layout and CSS classes.
 
                     <div class="ping-buttons">
                         <button type="button" id="gwa-trigger-btn" class="ping-button normal allow">
-                            $templateMessages.getMessage($messageKeyPrefix, "authenticateButton")
+                            $languagePackMessages.getMessage($messageKeyPrefix, "authenticateButton")
                         </button>
                     </div>
                 </form>
@@ -117,7 +117,7 @@ using PingFederate's standard UI layout and CSS classes.
                         <input type="hidden" name="pf.webauthn.action" value="start_register"/>
                         <div class="ping-buttons">
                             <button type="submit" class="ping-button normal">
-                                $templateMessages.getMessage($messageKeyPrefix, "registerAdditionalButton")
+                                $languagePackMessages.getMessage($messageKeyPrefix, "registerAdditionalButton")
                             </button>
                         </div>
                     </form>
@@ -130,7 +130,7 @@ using PingFederate's standard UI layout and CSS classes.
                     <input type="hidden" name="pf.webauthn.action" value="clear_credentials"/>
                     <div class="ping-buttons">
                         <button type="submit" class="ping-button normal deny">
-                            $templateMessages.getMessage($messageKeyPrefix, "clearCredentialsButton")
+                            $languagePackMessages.getMessage($messageKeyPrefix, "clearCredentialsButton")
                         </button>
                     </div>
                 </form>
@@ -141,7 +141,7 @@ using PingFederate's standard UI layout and CSS classes.
                 <input type="hidden" name="pf.webauthn.action" value="cancel"/>
                 <div class="ping-buttons">
                     <button type="submit" class="ping-button normal deny">
-                        $templateMessages.getMessage($messageKeyPrefix, "cancelButton")
+                        $languagePackMessages.getMessage($messageKeyPrefix, "cancelButton")
                     </button>
                 </div>
             </form>
