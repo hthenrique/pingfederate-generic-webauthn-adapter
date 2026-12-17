@@ -1,0 +1,272 @@
+package io.pingfederate.genericwebauthn.store;
+
+import com.pingidentity.access.DataSourceAccessor;
+import com.yubico.webauthn.RegisteredCredential;
+import com.yubico.webauthn.data.ByteArray;
+import com.yubico.webauthn.data.PublicKeyCredentialDescriptor;
+import com.yubico.webauthn.data.PublicKeyCredentialType;
+import com.yubico.webauthn.data.exception.Base64UrlException;
+import io.pingfederate.genericwebauthn.config.GenericWebAuthnConfig;
+import io.pingfederate.genericwebauthn.model.StoredWebAuthnCredential;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * JDBC-backed {@link WebAuthnCredentialStore} using PingFederate's configured JDBC Data Store.
+ * Uses parameterized SQL queries and supports optional automatic table creation.
+ */
+public class JdbcWebAuthnCredentialStore implements WebAuthnCredentialStore {
+
+    private static final Log log = LogFactory.getLog(JdbcWebAuthnCredentialStore.class);
+
+    @FunctionalInterface
+    public interface ConnectionSupplier {
+        Connection getConnection() throws Exception;
+    }
+
+    private final GenericWebAuthnConfig config;
+    private final ConnectionSupplier connectionSupplier;
+    private final String tableName;
+    private volatile boolean schemaInitialized;
+
+    public JdbcWebAuthnCredentialStore(GenericWebAuthnConfig config) {
+        this(config, () -> new DataSourceAccessor().getConnection(config.getJdbcDatastoreId()));
+    }
+
+    public JdbcWebAuthnCredentialStore(GenericWebAuthnConfig config, ConnectionSupplier connectionSupplier) {
+        this.config = config;
+        this.connectionSupplier = connectionSupplier;
+        this.tableName = config.getJdbcTableName();
+    }
+
+    private Connection openConnection() throws Exception {
+        Connection conn = connectionSupplier.getConnection();
+        if (config.isJdbcAutoCreateTable() && !schemaInitialized) {
+            ensureTableExists(conn);
+            schemaInitialized = true;
+        }
+        return conn;
+    }
+
+    private synchronized void ensureTableExists(Connection conn) throws SQLException {
+        String ddl = "CREATE TABLE IF NOT EXISTS " + tableName + " ("
+                + "credential_id VARCHAR(512) PRIMARY KEY, "
+                + "username VARCHAR(256) NOT NULL, "
+                + "user_handle VARCHAR(256) NOT NULL, "
+                + "public_key_cose TEXT NOT NULL, "
+                + "signature_count BIGINT NOT NULL, "
+                + "nickname VARCHAR(128) NOT NULL, "
+                + "created_at_epoch BIGINT NOT NULL, "
+                + "last_used_at_epoch BIGINT NOT NULL"
+                + ")";
+        try (Statement st = conn.createStatement()) {
+            st.execute(ddl);
+        }
+    }
+
+    @Override
+    public List<StoredWebAuthnCredential> findByUsername(String username) {
+        if (username == null || username.isBlank()) {
+            return Collections.emptyList();
+        }
+        String sql = "SELECT credential_id, username, user_handle, public_key_cose, signature_count, nickname, created_at_epoch, last_used_at_epoch "
+                + "FROM " + tableName + " WHERE username = ?";
+        List<StoredWebAuthnCredential> results = new ArrayList<>();
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, username);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    results.add(mapRow(rs));
+                }
+            }
+            return results;
+        } catch (Exception e) {
+            log.error("JDBC findByUsername failed.", e);
+            throw new IllegalStateException("JDBC read failed.", e);
+        }
+    }
+
+    @Override
+    public void saveCredential(StoredWebAuthnCredential credential) {
+        String deleteSql = "DELETE FROM " + tableName + " WHERE credential_id = ?";
+        String insertSql = "INSERT INTO " + tableName
+                + " (credential_id, username, user_handle, public_key_cose, signature_count, nickname, created_at_epoch, last_used_at_epoch) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        try (Connection conn = openConnection()) {
+            try (PreparedStatement del = conn.prepareStatement(deleteSql)) {
+                del.setString(1, credential.getCredentialIdBase64Url());
+                del.executeUpdate();
+            }
+            try (PreparedStatement ins = conn.prepareStatement(insertSql)) {
+                ins.setString(1, credential.getCredentialIdBase64Url());
+                ins.setString(2, credential.getUsername());
+                ins.setString(3, credential.getUserHandleBase64Url());
+                ins.setString(4, credential.getPublicKeyCoseBase64Url());
+                ins.setLong(5, credential.getSignatureCount());
+                ins.setString(6, credential.getNickname());
+                ins.setLong(7, credential.getCreatedAt().toEpochMilli());
+                ins.setLong(8, credential.getLastUsedAt().toEpochMilli());
+                ins.executeUpdate();
+            }
+        } catch (Exception e) {
+            log.error("JDBC saveCredential failed.", e);
+            throw new IllegalStateException("JDBC write failed.", e);
+        }
+    }
+
+    @Override
+    public void updateSignatureCount(String username, String credentialIdBase64Url, long newCount, Instant usedAt) {
+        String sql = "UPDATE " + tableName + " SET signature_count = ?, last_used_at_epoch = ? WHERE credential_id = ? AND username = ?";
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, newCount);
+            ps.setLong(2, (usedAt != null ? usedAt : Instant.now()).toEpochMilli());
+            ps.setString(3, credentialIdBase64Url);
+            ps.setString(4, username);
+            ps.executeUpdate();
+        } catch (Exception e) {
+            log.error("JDBC updateSignatureCount failed.", e);
+            throw new IllegalStateException("JDBC update failed.", e);
+        }
+    }
+
+    @Override
+    public int deleteCredentialsByUsername(String username) {
+        if (username == null || username.isBlank()) {
+            return 0;
+        }
+        String sql = "DELETE FROM " + tableName + " WHERE username = ?";
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, username);
+            return ps.executeUpdate();
+        } catch (Exception e) {
+            log.error("JDBC deleteCredentialsByUsername failed.", e);
+            throw new IllegalStateException("JDBC delete failed.", e);
+        }
+    }
+
+    @Override
+    public Set<PublicKeyCredentialDescriptor> getCredentialIdsForUsername(String username) {
+        Set<PublicKeyCredentialDescriptor> set = new LinkedHashSet<>();
+        for (StoredWebAuthnCredential c : findByUsername(username)) {
+            try {
+                set.add(PublicKeyCredentialDescriptor.builder()
+                        .id(ByteArray.fromBase64Url(c.getCredentialIdBase64Url()))
+                        .type(PublicKeyCredentialType.PUBLIC_KEY)
+                        .build());
+            } catch (Base64UrlException e) {
+                log.warn("Invalid credential_id in JDBC for user " + username, e);
+            }
+        }
+        return set;
+    }
+
+    @Override
+    public Optional<ByteArray> getUserHandleForUsername(String username) {
+        return findByUsername(username).stream()
+                .findFirst()
+                .map(c -> {
+                    try {
+                        return ByteArray.fromBase64Url(c.getUserHandleBase64Url());
+                    } catch (Base64UrlException e) {
+                        throw new IllegalStateException("Invalid user_handle in JDBC", e);
+                    }
+                });
+    }
+
+    @Override
+    public Optional<String> getUsernameForUserHandle(ByteArray userHandle) {
+        if (userHandle == null) {
+            return Optional.empty();
+        }
+        String sql = "SELECT username FROM " + tableName + " WHERE user_handle = ?";
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, userHandle.getBase64Url());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.ofNullable(rs.getString("username"));
+                }
+            }
+            return Optional.empty();
+        } catch (Exception e) {
+            log.error("JDBC getUsernameForUserHandle failed.", e);
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<RegisteredCredential> lookup(ByteArray credentialId, ByteArray userHandle) {
+        if (credentialId == null) {
+            return Optional.empty();
+        }
+        String sql = userHandle != null
+                ? "SELECT credential_id, username, user_handle, public_key_cose, signature_count, nickname, created_at_epoch, last_used_at_epoch FROM " + tableName + " WHERE credential_id = ? AND user_handle = ?"
+                : "SELECT credential_id, username, user_handle, public_key_cose, signature_count, nickname, created_at_epoch, last_used_at_epoch FROM " + tableName + " WHERE credential_id = ?";
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, credentialId.getBase64Url());
+            if (userHandle != null) {
+                ps.setString(2, userHandle.getBase64Url());
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(InMemoryWebAuthnCredentialStore.toRegisteredCredential(mapRow(rs)));
+                }
+            }
+            return Optional.empty();
+        } catch (Exception e) {
+            log.error("JDBC lookup failed.", e);
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Set<RegisteredCredential> lookupAll(ByteArray credentialId) {
+        if (credentialId == null) {
+            return Collections.emptySet();
+        }
+        String sql = "SELECT credential_id, username, user_handle, public_key_cose, signature_count, nickname, created_at_epoch, last_used_at_epoch FROM " + tableName + " WHERE credential_id = ?";
+        Set<RegisteredCredential> matches = new LinkedHashSet<>();
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, credentialId.getBase64Url());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    matches.add(InMemoryWebAuthnCredentialStore.toRegisteredCredential(mapRow(rs)));
+                }
+            }
+        } catch (Exception e) {
+            log.error("JDBC lookupAll failed.", e);
+        }
+        return matches;
+    }
+
+    private static StoredWebAuthnCredential mapRow(ResultSet rs) throws SQLException {
+        return new StoredWebAuthnCredential(
+                rs.getString("username"),
+                rs.getString("credential_id"),
+                rs.getString("user_handle"),
+                rs.getString("public_key_cose"),
+                rs.getLong("signature_count"),
+                rs.getString("nickname"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch")),
+                Instant.ofEpochMilli(rs.getLong("last_used_at_epoch"))
+        );
+    }
+}

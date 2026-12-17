@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+#*
+The server renders this HTML page in an end-user's browser to
+perform WebAuthn / FIDO2 / Passkey authentication or registration
+using PingFederate's standard UI layout and CSS classes.
+*#
+<!-- template name: generic-webauthn.authn.template.html -->
+#set( $messageKeyPrefix = "generic.webauthn." )
+<html lang="$locale.getLanguage()" dir="ltr">
+<head>
+    <title>$templateMessages.getMessage($messageKeyPrefix, "title")</title>
+    <base href="$CurrentPingFedBaseURL"/>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+    <meta http-equiv="x-ua-compatible" content="IE=edge"/>
+    <link rel="stylesheet" type="text/css" href="assets/css/main.css"/>
+    <link rel="stylesheet" type="text/css" href="assets/css/generic-webauthn.css"/>
+</head>
+<body>
+<div class="ping-container ping-signin">
+
+    <div class="ping-header">
+        #if($uiTitle && $uiTitle != "")
+            $escape.escape($uiTitle)
+        #else
+            $templateMessages.getMessage($messageKeyPrefix, "title")
+        #end
+    </div>
+
+    <div class="ping-body-container">
+        <div>
+            <div class="ping-messages">
+                #if($uiSubtitle && $uiSubtitle != "")
+                    <div>$escape.escape($uiSubtitle)</div>
+                #else
+                    <div>$templateMessages.getMessage($messageKeyPrefix, "subtitle")</div>
+                #end
+
+                #if($username && $username != "")
+                    <div class="ping-webauthn-user">
+                        $templateMessages.getMessage($messageKeyPrefix, "userLabel"): <strong>$escape.escape($username)</strong>
+                    </div>
+                #end
+
+                #if($errorMessage && $errorMessage != "")
+                    <div class="ping-error">$escape.escape($errorMessage)</div>
+                #end
+
+                <div id="gwa-status" class="ping-webauthn-status" aria-live="polite"></div>
+            </div>
+
+            #if($mode == "identify")
+                <form method="POST" action="$escape.escape($resumePath)" autocomplete="off">
+                    <input type="hidden" name="pf.webauthn.csrf" value="$escape.escape($csrfToken)"/>
+                    <input type="hidden" name="pf.webauthn.action" value="submit_username"/>
+
+                    <div class="ping-input-label">
+                        <label for="gwa-username">$templateMessages.getMessage($messageKeyPrefix, "usernameLabel")</label>
+                    </div>
+                    <div class="ping-input-container">
+                        <input id="gwa-username" type="text" size="36" name="pf.webauthn.username" value="" autocorrect="off" autocapitalize="off" autocomplete="username webauthn" required autofocus/>
+                    </div>
+
+                    <div class="ping-buttons">
+                        <button type="submit" class="ping-button normal allow">
+                            $templateMessages.getMessage($messageKeyPrefix, "continueButton")
+                        </button>
+                    </div>
+                </form>
+
+                #if($allowPasswordless)
+                    <form method="POST" action="$escape.escape($resumePath)">
+                        <input type="hidden" name="pf.webauthn.csrf" value="$escape.escape($csrfToken)"/>
+                        <input type="hidden" name="pf.webauthn.action" value="start_passkey"/>
+                        <div class="ping-buttons">
+                            <button type="submit" class="ping-button normal">
+                                $templateMessages.getMessage($messageKeyPrefix, "passkeyButton")
+                            </button>
+                        </div>
+                    </form>
+                #end
+            #elseif($mode == "register")
+                <form id="gwa-ceremony-form" method="POST" action="$escape.escape($resumePath)" autocomplete="off">
+                    <input type="hidden" name="pf.webauthn.csrf" value="$escape.escape($csrfToken)"/>
+                    <input type="hidden" name="pf.webauthn.action" value="finish_register"/>
+                    <input type="hidden" id="gwa-credential-json" name="pf.webauthn.credential" value=""/>
+
+                    <div class="ping-input-label">
+                        <label for="gwa-nickname">$templateMessages.getMessage($messageKeyPrefix, "nicknameLabel")</label>
+                    </div>
+                    <div class="ping-input-container">
+                        <input id="gwa-nickname" type="text" size="36" name="pf.webauthn.nickname" maxlength="64" placeholder="$templateMessages.getMessage($messageKeyPrefix, 'nicknamePlaceholder')"/>
+                    </div>
+
+                    <div class="ping-buttons">
+                        <button type="button" id="gwa-trigger-btn" class="ping-button normal allow">
+                            $templateMessages.getMessage($messageKeyPrefix, "registerButton")
+                        </button>
+                    </div>
+                </form>
+            #elseif($mode == "authenticate")
+                <form id="gwa-ceremony-form" method="POST" action="$escape.escape($resumePath)">
+                    <input type="hidden" name="pf.webauthn.csrf" value="$escape.escape($csrfToken)"/>
+                    <input type="hidden" name="pf.webauthn.action" value="finish_assert"/>
+                    <input type="hidden" id="gwa-credential-json" name="pf.webauthn.credential" value=""/>
+
+                    <div class="ping-buttons">
+                        <button type="button" id="gwa-trigger-btn" class="ping-button normal allow">
+                            $templateMessages.getMessage($messageKeyPrefix, "authenticateButton")
+                        </button>
+                    </div>
+                </form>
+
+                #if($allowSelfRegistration)
+                    <form method="POST" action="$escape.escape($resumePath)">
+                        <input type="hidden" name="pf.webauthn.csrf" value="$escape.escape($csrfToken)"/>
+                        <input type="hidden" name="pf.webauthn.action" value="start_register"/>
+                        <div class="ping-buttons">
+                            <button type="submit" class="ping-button normal">
+                                $templateMessages.getMessage($messageKeyPrefix, "registerAdditionalButton")
+                            </button>
+                        </div>
+                    </form>
+                #end
+            #end
+
+            #if($allowCredentialReset)
+                <form method="POST" action="$escape.escape($resumePath)">
+                    <input type="hidden" name="pf.webauthn.csrf" value="$escape.escape($csrfToken)"/>
+                    <input type="hidden" name="pf.webauthn.action" value="clear_credentials"/>
+                    <div class="ping-buttons">
+                        <button type="submit" class="ping-button normal deny">
+                            $templateMessages.getMessage($messageKeyPrefix, "clearCredentialsButton")
+                        </button>
+                    </div>
+                </form>
+            #end
+
+            <form method="POST" action="$escape.escape($resumePath)">
+                <input type="hidden" name="pf.webauthn.csrf" value="$escape.escape($csrfToken)"/>
+                <input type="hidden" name="pf.webauthn.action" value="cancel"/>
+                <div class="ping-buttons">
+                    <button type="submit" class="ping-button normal deny">
+                        $templateMessages.getMessage($messageKeyPrefix, "cancelButton")
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="ping-footer-container">
+        <div class="ping-footer">
+            <div class="ping-credits"></div>
+            <div class="ping-copyright">$templateMessages.getMessage("global.footerMessage")</div>
+        </div>
+    </div>
+</div>
+
+<script id="gwa-bootstrap" type="application/json" nonce="$cspNonce">
+{
+  "mode": "$escape.escape($mode)",
+  "options": $webauthnOptionsJson
+}
+</script>
+<script src="assets/scripts/generic-webauthn.js" nonce="$cspNonce" defer></script>
+</body>
+</html>

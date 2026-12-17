@@ -1,0 +1,19 @@
+/* Complementary WebAuthn styles aligned with PingFederate assets/css/main.css */
+
+.ping-webauthn-user {
+    margin-top: 8px;
+    padding: 6px 10px;
+    background-color: #f4f6f8;
+    border-radius: 3px;
+    font-size: 13px;
+}
+
+.ping-webauthn-status {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #4a5568;
+}
+
+.ping-buttons {
+    margin-top: 10px;
+}
